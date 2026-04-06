@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cite Check - 引用真实性检测</title>
+  <style>
+    :root {
+      --bg: #f3f6fb;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --line: #dbe3ef;
+      --brand: #2563eb;
+      --brand-2: #1d4ed8;
+      --ok-bg: #ecfdf5;
+      --ok-fg: #047857;
+      --warn-bg: #fffbeb;
+      --warn-fg: #b45309;
+      --bad-bg: #fef2f2;
+      --bad-fg: #b91c1c;
+    }
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      margin: 0;
+      background: linear-gradient(180deg, #eef4ff 0%, var(--bg) 240px);
+      color: var(--text);
+    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 28px 20px 48px; }
+    h1 { margin: 0 0 8px; font-size: 28px; }
+    .hint { color: var(--muted); margin-bottom: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 6px 24px rgba(15, 23, 42, 0.04);
+    }
+    textarea {
+      width: 100%;
+      min-height: 220px;
+      font-family: Consolas, monospace;
+      font-size: 13px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px;
+      box-sizing: border-box;
+      background: #fcfdff;
+    }
+    input[type=file] { margin: 8px 0; }
+    button {
+      padding: 9px 16px;
+      border: 0;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      color: #fff;
+      cursor: pointer;
+      font-weight: 600;
+      box-shadow: 0 6px 14px rgba(37, 99, 235, 0.25);
+    }
+    button:disabled { opacity: 0.72; cursor: not-allowed; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; table-layout: fixed; }
+    th, td {
+      border-bottom: 1px solid #e5e7eb;
+      border-right: 1px solid #e5e7eb;
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th:last-child, td:last-child { border-right: none; }
+    th { background: #f8fafc; position: sticky; top: 0; }
+    tbody tr:hover { background: #f8fafc; }
+    .exists, .uncertain, .suspicious {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .exists { background: var(--ok-bg); color: var(--ok-fg); }
+    .uncertain { background: var(--warn-bg); color: var(--warn-fg); }
+    .suspicious { background: var(--bad-bg); color: var(--bad-fg); }
+    .summary span { margin-right: 16px; font-weight: 600; }
+    .muted { color: #64748b; font-size: 12px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .input {
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 13px;
+      min-width: 180px;
+      background: #fff;
+    }
+    .error-box { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+    .progress-wrap { display: none; margin-top: 10px; }
+    .progress-bar { width: 100%; height: 12px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+    .progress-bar > span {
+      display: block;
+      height: 100%;
+      width: 0;
+      background: linear-gradient(90deg, #3b82f6, #2563eb);
+      transition: width 0.5s ease;
+    }
+    .progress-text { margin-top: 8px; color: #374151; font-size: 13px; }
+    .step-list { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .step { border: 1px solid #cbd5e1; color: #64748b; border-radius: 999px; padding: 2px 8px; font-size: 12px; }
+    .step.active { border-color: #60a5fa; color: #1d4ed8; background: #eff6ff; }
+    .step.done { border-color: #86efac; color: #15803d; background: #f0fdf4; }
+    th.key-col, td.key-col {
+      width: 14%;
+      max-width: 180px;
+    }
+    td.key-col {
+      font-family: Consolas, "Courier New", monospace;
+      white-space: normal;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+    th.title-col, td.title-col {
+      width: 28%;
+      white-space: normal;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      line-height: 1.45;
+    }
+    th.year-col, td.year-col { width: 7%; }
+    th.status-col, td.status-col { width: 10%; }
+    th.conf-col, td.conf-col { width: 9%; }
+    th.reason-col, td.reason-col { width: 17%; }
+    th.evidence-col, td.evidence-col { width: 15%; }
+    td.evidence-col {
+      white-space: normal;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+    .cell-wrap { display: block; max-width: 100%; }
+    .cell-content {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      line-height: 1.45;
+      max-width: 100%;
+    }
+    .cell-content.is-collapsed { -webkit-line-clamp: 2; }
+    .cell-content.is-expanded { display: block; }
+    .expand-btn {
+      margin-top: 4px;
+      border: 0;
+      background: transparent;
+      color: #1d4ed8;
+      font-size: 12px;
+      padding: 0;
+      cursor: pointer;
+      box-shadow: none;
+    }
+    .expand-btn:hover { text-decoration: underline; }
+    .history-list { margin-top: 10px; }
+    .history-item {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 9px 10px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+      background: #fff;
+    }
+    .history-meta { font-size: 12px; color: #475569; }
+    .history-empty { color: #64748b; font-size: 13px; padding: 8px 2px; }
+    .small-btn {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+      border-radius: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+      font-size: 12px;
+      box-shadow: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+  <h1>Cite Check（AI 幻觉引用检测）</h1>
+  <p class="hint">支持直接粘贴 BibTeX 或上传 <code>.bib</code> 文件，自动清洗并核验引用是否存在。</p>
+
+  <div class="card">
+    <form method="post" enctype="multipart/form-data" id="check-form">
+      <label><strong>上传 .bib 文件（可选）</strong></label><br>
+      <input type="file" name="bib_file" accept=".bib,.txt"><br><br>
+
+      <label><strong>粘贴 BibTeX 内容（可选）</strong></label>
+      <textarea name="bib_text" placeholder="@inproceedings{...}">{{ raw_text }}</textarea><br><br>
+
+      <button type="submit" id="submit-btn">开始清洗并检测</button>
+      <p class="muted">检测逻辑：优先 DOI、其次 arXiv、再 Crossref 标题相似度匹配。</p>
+      <div class="progress-wrap" id="progress-wrap">
+        <div class="progress-bar"><span id="progress-fill"></span></div>
+        <div class="progress-text" id="progress-text">等待开始...</div>
+        <div class="step-list" id="step-list">
+          <span class="step" data-step="0">清洗</span>
+          <span class="step" data-step="1">解析</span>
+          <span class="step" data-step="2">联网核验</span>
+          <span class="step" data-step="3">汇总</span>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">历史查询</h3>
+    <div class="row">
+      <input id="history-q" class="input" placeholder="关键词（title/cite key/原因）">
+      <select id="history-status" class="input">
+        <option value="">全部状态</option>
+        <option value="suspicious">仅 suspicious</option>
+        <option value="uncertain">仅 uncertain</option>
+        <option value="exists">仅 exists</option>
+      </select>
+      <button type="button" class="small-btn" id="history-search-btn">查询历史</button>
+    </div>
+    <div class="history-list" id="history-list"></div>
+  </div>
+
+  <div class="error-box" id="error-box" style="display:none;">
+    <strong>错误/告警：</strong>
+    <ul id="error-list"></ul>
+  </div>
+
+
+  <div class="card" id="summary-card" style="display:none;">
+    <div class="summary">
+      <span id="sum-total">总条数: 0</span>
+      <span class="exists" id="sum-exists">存在: 0</span>
+      <span class="uncertain" id="sum-uncertain">不确定: 0</span>
+      <span class="suspicious" id="sum-suspicious">疑似幻觉: 0</span>
+    </div>
+  </div>
+
+  <div class="card" id="cleaned-card" style="display:none;">
+    <h3>自动清洗后的 Bib 内容</h3>
+    <textarea readonly id="cleaned-text"></textarea>
+  </div>
+
+  <div class="card" id="results-card" style="display:none;">
+    <h3>逐条核验结果</h3>
+    <table>
+      <thead>
+        <tr>
+          <th class="key-col">cite key</th>
+          <th class="title-col">标题</th>
+          <th class="year-col">年份</th>
+          <th class="status-col">状态</th>
+          <th class="conf-col">置信度</th>
+          <th class="reason-col">原因</th>
+          <th class="evidence-col">匹配证据</th>
+        </tr>
+      </thead>
+      <tbody id="results-body"></tbody>
+    </table>
+  </div>
+  </div>
+  <script>
+    (function () {
+      var form = document.getElementById("check-form");
+      var btn = document.getElementById("submit-btn");
+      var wrap = document.getElementById("progress-wrap");
+      var text = document.getElementById("progress-text");
+      var fill = document.getElementById("progress-fill");
+      var stepsDom = document.querySelectorAll(".step");
+      var summaryCard = document.getElementById("summary-card");
+      var cleanedCard = document.getElementById("cleaned-card");
+      var resultsCard = document.getElementById("results-card");
+      var errorBox = document.getElementById("error-box");
+      var errorList = document.getElementById("error-list");
+      var cleanedText = document.getElementById("cleaned-text");
+      var resultsBody = document.getElementById("results-body");
+      var historyQ = document.getElementById("history-q");
+      var historyStatus = document.getElementById("history-status");
+      var historyBtn = document.getElementById("history-search-btn");
+      var historyList = document.getElementById("history-list");
+      if (!form || !btn || !wrap || !text || !fill) return;
+
+      function setStep(stepIndex, processed, total, done) {
+        var labels = ["清洗输入文本", "解析 BibTeX 条目", "联网核验 DOI / arXiv / Crossref", "整理并返回结果"];
+        var basePercent = [10, 25, 45, 88];
+        var p = basePercent[stepIndex] || 10;
+        if (stepIndex === 2 && total > 0) {
+          p = 45 + Math.floor((processed / total) * 43);
+        }
+        if (done) p = 100;
+        var pct = Math.max(0, Math.min(100, p));
+        text.textContent = done
+          ? ("检测完成：" + total + " 条，已处理 " + processed + " 条。")
+          : ("正在处理：" + labels[stepIndex] + "（" + processed + "/" + total + "）");
+        fill.style.width = pct + "%";
+        stepsDom.forEach(function (el) {
+          var i = Number(el.getAttribute("data-step"));
+          el.classList.remove("active", "done");
+          if (i < stepIndex || (done && i <= stepIndex)) el.classList.add("done");
+          if (!done && i === stepIndex) el.classList.add("active");
+        });
+      }
+
+      function stageToStep(stage) {
+        if (stage === "cleaned") return 0;
+        if (stage === "checking") return 2;
+        if (stage === "done") return 3;
+        return 1;
+      }
+
+      function renderList(container, items) {
+        container.innerHTML = "";
+        items.forEach(function (it) {
+          var li = document.createElement("li");
+          li.textContent = it;
+          container.appendChild(li);
+        });
+      }
+
+      function renderResults(results) {
+        function statusRank(status) {
+          if (status === "suspicious") return 0;
+          if (status === "uncertain") return 1;
+          return 2; // exists
+        }
+
+        function confidenceRank(conf) {
+          if (conf === "high") return 0;
+          if (conf === "medium") return 1;
+          if (conf === "low") return 2;
+          return 3;
+        }
+
+        var sorted = (results || []).slice().sort(function (a, b) {
+          var s = statusRank(a.status) - statusRank(b.status);
+          if (s !== 0) return s;
+
+          var c = confidenceRank(a.confidence) - confidenceRank(b.confidence);
+          if (c !== 0) return c;
+
+          var ya = parseInt(a.year || "0", 10) || 0;
+          var yb = parseInt(b.year || "0", 10) || 0;
+          if (ya !== yb) return yb - ya; // 新年份靠前
+
+          var ka = (a.cite_key || "").toLowerCase();
+          var kb = (b.cite_key || "").toLowerCase();
+          if (ka < kb) return -1;
+          if (ka > kb) return 1;
+          return 0;
+        });
+
+        resultsBody.innerHTML = "";
+
+        function escapeHtml(text) {
+          var t = String(text || "");
+          return t
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        }
+
+        function toExpandable(text, cls, threshold) {
+          var raw = String(text || "");
+          var safe = escapeHtml(raw);
+          var extraCls = cls ? (" " + cls) : "";
+          if (raw.length <= threshold) {
+            return "<div class='cell-wrap'><div class='cell-content is-expanded" + extraCls + "'>" + safe + "</div></div>";
+          }
+          return (
+            "<div class='cell-wrap'>" +
+              "<div class='cell-content is-collapsed" + extraCls + "' data-expanded='0'>" + safe + "</div>" +
+              "<button type='button' class='expand-btn'>展开</button>" +
+            "</div>"
+          );
+        }
+
+        function toExpandableHtml(html, cls, threshold, plainLength) {
+          var rawLen = plainLength || 0;
+          var extraCls = cls ? (" " + cls) : "";
+          if (rawLen <= threshold) {
+            return "<div class='cell-wrap'><div class='cell-content is-expanded" + extraCls + "'>" + (html || "") + "</div></div>";
+          }
+          return (
+            "<div class='cell-wrap'>" +
+              "<div class='cell-content is-collapsed" + extraCls + "' data-expanded='0'>" + (html || "") + "</div>" +
+              "<button type='button' class='expand-btn'>展开</button>" +
+            "</div>"
+          );
+        }
+
+        sorted.forEach(function (r) {
+          var tr = document.createElement("tr");
+          var evidenceParts = [];
+          if (r.matched_title) evidenceParts.push("<div><strong>" + escapeHtml(r.matched_title) + "</strong></div>");
+          if (r.matched_year) evidenceParts.push("<div>year: " + escapeHtml(r.matched_year) + "</div>");
+          if (r.source) evidenceParts.push("<div>source: " + escapeHtml(r.source) + "</div>");
+          if (r.url) {
+            var safeUrl = escapeHtml(r.url);
+            evidenceParts.push("<div><a href='" + safeUrl + "' target='_blank'>" + safeUrl + "</a></div>");
+          }
+          var evidenceHtml = evidenceParts.join("");
+          var evidencePlainLength = ((r.matched_title || "") + " " + (r.matched_year || "") + " " + (r.source || "") + " " + (r.url || "")).length;
+          tr.innerHTML =
+            "<td class='key-col'>" + toExpandable(r.cite_key || "", "", 36) + "</td>" +
+            "<td class='title-col'>" + toExpandable(r.title || "", "", 120) + "</td>" +
+            "<td class='year-col'>" + escapeHtml(r.year || "") + "</td>" +
+            "<td class='status-col'><span class='" + escapeHtml(r.status || "") + "'>" + escapeHtml(r.status || "") + "</span></td>" +
+            "<td class='conf-col'>" + escapeHtml(r.confidence || "") + "</td>" +
+            "<td class='reason-col'>" + toExpandable(r.reason || "", "", 100) + "</td>" +
+            "<td class='evidence-col'>" + toExpandableHtml(evidenceHtml, "", 180, evidencePlainLength) + "</td>";
+          resultsBody.appendChild(tr);
+        });
+      }
+
+      function updateSummary(summary) {
+        document.getElementById("sum-total").textContent = "总条数: " + (summary.total || 0);
+        document.getElementById("sum-exists").textContent = "存在: " + (summary.exists || 0);
+        document.getElementById("sum-uncertain").textContent = "不确定: " + (summary.uncertain || 0);
+        document.getElementById("sum-suspicious").textContent = "疑似幻觉: " + (summary.suspicious || 0);
+      }
+
+      function pollProgress(jobId) {
+        var timer = setInterval(function () {
+          fetch("/progress/" + jobId)
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+              if (!data.ok) throw new Error(data.error || "unknown error");
+              summaryCard.style.display = "block";
+              if (data.cleaned_text) {
+                cleanedCard.style.display = "block";
+                cleanedText.value = data.cleaned_text;
+              }
+              if (data.results && data.results.length) {
+                resultsCard.style.display = "block";
+                renderResults(data.results);
+              }
+              if (data.errors && data.errors.length) {
+                errorBox.style.display = "block";
+                renderList(errorList, data.errors);
+              } else {
+                errorBox.style.display = "none";
+              }
+
+              updateSummary(data.summary || {});
+              var step = stageToStep(data.stage);
+              setStep(step, data.processed || 0, data.total || 0, !!data.done);
+
+              if (data.done) {
+                btn.disabled = false;
+                btn.textContent = "开始清洗并检测";
+                clearInterval(timer);
+                fetchHistory();
+              }
+            })
+            .catch(function (err) {
+              errorBox.style.display = "block";
+              errorList.innerHTML = "<li>进度获取失败：" + err.message + "</li>";
+            });
+        }, 900);
+        window.__checkTimer = timer;
+      }
+
+      function renderHistory(items) {
+        historyList.innerHTML = "";
+        if (!items || !items.length) {
+          historyList.innerHTML = "<div class='history-empty'>暂无匹配历史记录。</div>";
+          return;
+        }
+        items.forEach(function (it) {
+          var s = it.status_counts || {};
+          var summary = it.summary || {};
+          var div = document.createElement("div");
+          div.className = "history-item";
+          div.innerHTML =
+            "<div>" +
+              "<div><strong>" + (it.created_at || "-") + "</strong></div>" +
+              "<div class='history-meta'>job: " + (it.job_id || "") + " | total: " + (summary.total || 0) +
+              " | suspicious: " + (s.suspicious || 0) + " | uncertain: " + (s.uncertain || 0) + " | exists: " + (s.exists || 0) + "</div>" +
+            "</div>" +
+            "<button type='button' class='small-btn' data-job='" + (it.job_id || "") + "'>查看结果</button>";
+          historyList.appendChild(div);
+        });
+      }
+
+      function fetchHistory() {
+        var q = encodeURIComponent((historyQ.value || "").trim());
+        var status = encodeURIComponent((historyStatus.value || "").trim());
+        fetch("/history?q=" + q + "&status=" + status)
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (!data.ok) throw new Error("历史查询失败");
+            renderHistory(data.items || []);
+          })
+          .catch(function () {
+            historyList.innerHTML = "<div class='history-empty'>历史查询失败，请稍后重试。</div>";
+          });
+      }
+
+      function loadHistory(jobId) {
+        fetch("/history/" + encodeURIComponent(jobId))
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (!data.ok) throw new Error(data.error || "load failed");
+            summaryCard.style.display = "block";
+            updateSummary(data.summary || {});
+            cleanedCard.style.display = data.cleaned_text ? "block" : "none";
+            cleanedText.value = data.cleaned_text || "";
+            resultsCard.style.display = (data.results && data.results.length) ? "block" : "none";
+            renderResults(data.results || []);
+            if (data.errors && data.errors.length) {
+              errorBox.style.display = "block";
+              renderList(errorList, data.errors);
+            } else {
+              errorBox.style.display = "none";
+            }
+            wrap.style.display = "block";
+            setStep(3, data.processed || 0, data.total || 0, true);
+          })
+          .catch(function (err) {
+            errorBox.style.display = "block";
+            errorList.innerHTML = "<li>加载历史失败：" + err.message + "</li>";
+          });
+      }
+
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (window.__checkTimer) {
+          clearInterval(window.__checkTimer);
+        }
+        resultsBody.innerHTML = "";
+        errorList.innerHTML = "";
+        summaryCard.style.display = "none";
+        cleanedCard.style.display = "none";
+        resultsCard.style.display = "none";
+        errorBox.style.display = "none";
+
+        btn.disabled = true;
+        btn.textContent = "检测中...";
+        wrap.style.display = "block";
+        setStep(0, 0, 0, false);
+
+        var fd = new FormData(form);
+        fetch("/start-check", { method: "POST", body: fd })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (!data.ok || !data.job_id) {
+              throw new Error("任务创建失败");
+            }
+            pollProgress(data.job_id);
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            btn.textContent = "开始清洗并检测";
+            errorBox.style.display = "block";
+            errorList.innerHTML = "<li>提交失败：" + err.message + "</li>";
+          });
+      });
+
+      historyBtn.addEventListener("click", fetchHistory);
+      historyList.addEventListener("click", function (e) {
+        var target = e.target;
+        if (target && target.matches("button[data-job]")) {
+          loadHistory(target.getAttribute("data-job"));
+        }
+      });
+
+      resultsBody.addEventListener("click", function (e) {
+        var target = e.target;
+        if (!target || !target.classList || !target.classList.contains("expand-btn")) return;
+        var wrap = target.closest(".cell-wrap");
+        if (!wrap) return;
+        var content = wrap.querySelector(".cell-content");
+        if (!content) return;
+        var expanded = content.getAttribute("data-expanded") === "1";
+        if (expanded) {
+          content.setAttribute("data-expanded", "0");
+          content.classList.remove("is-expanded");
+          content.classList.add("is-collapsed");
+          target.textContent = "展开";
+        } else {
+          content.setAttribute("data-expanded", "1");
+          content.classList.remove("is-collapsed");
+          content.classList.add("is-expanded");
+          target.textContent = "收起";
+        }
+      });
+      fetchHistory();
+    })();
+  </script>
+</body>
+</html>
